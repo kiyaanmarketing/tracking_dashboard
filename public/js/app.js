@@ -89,6 +89,12 @@ async function loadAnalytics() {
   }
 }
 
+// ── Download clicks as CSV (selected site, ya sab) ──────────────────────────
+function downloadClicks() {
+  const site = document.getElementById('a-site-filter').value;
+  window.location.href = '/api/analytics/export' + (site ? `?site=${encodeURIComponent(site)}` : '');
+}
+
 // ── Recent activity (paginated) ─────────────────────────────────────────────
 async function loadRecent() {
   const el = document.getElementById('a-recent');

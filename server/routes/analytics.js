@@ -77,6 +77,76 @@ router.get('/recent', async (req, res) => {
   }
 });
 
+// ── CSV export ───────────────────────────────────────────────────────────────
+// Saare clicks (koi limit nahi) dono sources se, newest first. Dono cursors ko
+// stream karke merge karte hain taaki badi history bhi memory mein na bhare.
+function csvCell(value) {
+  let s = value == null ? '' : String(value);
+  // Excel/Sheets formula injection se bachao
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function fmtIST(date) {
+  const d = new Date(date);
+  if (isNaN(d)) return '';
+  return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false });
+}
+
+router.get('/export', async (req, res) => {
+  try {
+    const db = rawDb();
+    const site = req.query.site || null;
+    const filter = site ? { origin: site } : {};
+    const projection = { origin: 1, url: 1, referrer: 1, country: 1, timestamp: 1 };
+
+    const sources = [
+      { name: 'aimedia_backend', cursor: db.collection('click_logs').find(filter, { projection }).sort({ timestamp: -1 }) },
+      { name: 'aianlyticstrack', cursor: db.collection('tracking_data').find(filter, { projection }).sort({ timestamp: -1 }) },
+    ];
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const label = (site || 'all-sites').replace(/[^a-z0-9.-]+/gi, '_');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="clicks-${label}-${stamp}.csv"`);
+    // BOM — Excel UTF-8 (Chinese/Hindi URLs) sahi dikhaye
+    res.write('﻿' + ['Time (IST)', 'Time (UTC ISO)', 'Source', 'Site', 'URL', 'Referrer', 'Country'].join(',') + '\r\n');
+
+    const next = async (src) => {
+      const doc = await src.cursor.next().catch(() => null);
+      src.head = doc ? { doc, ts: new Date(doc.timestamp).getTime() || 0 } : null;
+    };
+    await Promise.all(sources.map(next));
+
+    let buf = '';
+    for (;;) {
+      const live = sources.filter(s => s.head);
+      if (!live.length) break;
+      const src = live.reduce((a, b) => (b.head.ts > a.head.ts ? b : a));
+      const { doc, ts } = src.head;
+      buf += [
+        fmtIST(doc.timestamp),
+        ts ? new Date(ts).toISOString() : '',
+        src.name,
+        doc.origin,
+        doc.url,
+        doc.referrer || '',
+        doc.country || '',
+      ].map(csvCell).join(',') + '\r\n';
+      if (buf.length > 64 * 1024) {
+        if (!res.write(buf)) await new Promise(r => res.once('drain', r));
+        buf = '';
+      }
+      await next(src);
+    }
+    res.end(buf);
+  } catch (error) {
+    console.error('Analytics export error:', error);
+    if (!res.headersSent) res.status(500).json({ success: false, message: error.message });
+    else res.end();
+  }
+});
+
 router.get('/overview', async (req, res) => {
   try {
     const db = rawDb();
