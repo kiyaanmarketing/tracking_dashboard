@@ -494,6 +494,7 @@ function checkBadgeHTML(status, msg) {
   if (status === 'none')   return '<span class="check-badge check-none" title="Script URL set nahi ki">—</span>';
   if (status === 'checking') return '<span class="check-badge check-checking">⟳ Checking…</span>';
   if (status === 'found')  return '<span class="check-badge check-found">✓ Live</span>';
+  if (status === 'live-data') return `<span class="check-badge check-found" title="${escapeHtml(msg || 'Recent clicks aa rahe hain — tag live hai. Checkout-gated hone ki wajah se headless checker use nahi dekh paaya.')}">✓ Live (data)</span>`;
   if (status === 'missing') return '<span class="check-badge check-missing">✗ Not Found</span>';
   if (status === 'ratelimited') return '<span class="check-badge check-error" title="CDN/WAF ne temporarily rate-limit kar diya — script ka pata nahi chala, thodi der baad phir try karo">⚠ Rate Limited</span>';
   if (status === 'error')  return `<span class="check-badge check-error" title="${escapeHtml(msg || '')}">⚠ Error</span>`;
@@ -550,7 +551,18 @@ async function runScriptCheck(host, { fromDetail = false } = {}) {
     } else if (json.found === null) {
       scriptCheckCache[host] = { status: 'none' };
     } else if (!json.found) {
-      scriptCheckCache[host] = json.rateLimited ? { status: 'ratelimited' } : { status: 'missing' };
+      if (json.rateLimited) {
+        scriptCheckCache[host] = { status: 'ratelimited' };
+      } else if (json.recentClicks > 0) {
+        // Headless ne tag nahi dekha par recent clicks aa rahe hain — tag live hai
+        // (checkout-gated site, bot login page pe redirect ho jata hai).
+        scriptCheckCache[host] = {
+          status: 'live-data',
+          msg: `${json.recentClicks} clicks pichhle ${json.recentWindowDays || 7} din mein — tag live hai (headless checker checkout page tak nahi pahunch paaya)`,
+        };
+      } else {
+        scriptCheckCache[host] = { status: 'missing' };
+      }
     } else {
       scriptCheckCache[host] = {
         status: 'found',
