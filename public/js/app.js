@@ -558,7 +558,7 @@ async function runScriptCheck(host, { fromDetail = false } = {}) {
         // (checkout-gated site, bot login page pe redirect ho jata hai).
         scriptCheckCache[host] = {
           status: 'live-data',
-          msg: `${json.recentClicks} clicks pichhle ${json.recentWindowDays || 7} din mein — tag live hai (headless checker checkout page tak nahi pahunch paaya)`,
+          msg: `${json.recentClicks} clicks pichhle ${json.recentWindowHours || 6} ghante mein — tag live hai (headless checker checkout page tak nahi pahunch paaya)`,
         };
       } else {
         scriptCheckCache[host] = { status: 'missing' };

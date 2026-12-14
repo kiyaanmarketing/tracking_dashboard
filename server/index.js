@@ -62,6 +62,13 @@ app.use(express.static(path.join(__dirname, '../public')));
 app.use('/api/sites', sitesRouter);
 app.use('/api/analytics', require('./routes/analytics'));
 
+// Unknown API paths ko catch-all se PEHLE 404 JSON do — warna neeche wala
+// catch-all har galat /api/... par index.html (HTML, status 200) bhej deta,
+// jisse API client ko 404 ki jagah HTML milta aur debugging mushkil hoti.
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, message: 'API endpoint nahi mila' });
+});
+
 // Frontend ke liye catch-all
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/index.html'));

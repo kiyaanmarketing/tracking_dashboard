@@ -201,9 +201,14 @@ async function checkScriptInNetwork(pageUrl, scriptName) {
 // Kaafi tags (xcel.js, trace.js, tracks.js, hybrid.js, xcite...) sirf checkout
 // funnel pe load hote hain — login/cart ke peeche. Headless checker anonymous
 // jata hai to site use login page pe bhej deti hai jahan tag hota hi nahi,
-// isliye "not found" false-negative aata hai. Agar us site ke recent (default
-// 7 din) clicks aa rahe hain to tag pakka live hai — chahe bot use na dekh paye.
-const RECENT_CLICK_WINDOW_DAYS = 7;
+// isliye "not found" false-negative aata hai. Agar us site ke recent clicks aa
+// rahe hain to tag pakka live hai — chahe bot use na dekh paye.
+//
+// Window 6 GHANTE rakha hai (din nahi): click_logs par kuch backends har row par
+// 6h ka expireAt lagate hain (TTL se auto-delete), to us se purana data exist hi
+// nahi karta. 6h se bada window jhootha "7 din" dikhata — jitna data zinda reh
+// sakta hai utna hi window honest hai. Trafficked live tag 6h mein click deta hi hai.
+const RECENT_CLICK_WINDOW_HOURS = 6;
 
 async function recentClickCount(host) {
   const db = mongoose.connection.db;
@@ -211,7 +216,7 @@ async function recentClickCount(host) {
   // host "www.watsons.com.hk" ↔ origin "watsons.com.hk" dono taraf se match karo.
   const bare = host.toLowerCase().replace(/^www\./, '');
   const origins = [host.toLowerCase(), bare, 'www.' + bare];
-  const since = new Date(Date.now() - RECENT_CLICK_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  const since = new Date(Date.now() - RECENT_CLICK_WINDOW_HOURS * 60 * 60 * 1000);
 
   const clickLogs = db.collection('click_logs');
   const trackingData = db.collection('tracking_data');
@@ -340,7 +345,7 @@ router.get('/:host/check', async (req, res) => {
       found: result.found,
       rateLimited: !!result.rateLimited,
       recentClicks,
-      recentWindowDays: RECENT_CLICK_WINDOW_DAYS,
+      recentWindowHours: RECENT_CLICK_WINDOW_HOURS,
       hasErrors: result.tagErrors.length > 0,
       errors: result.tagErrors,
       checked: checkStr,
