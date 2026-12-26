@@ -11,13 +11,23 @@ const MAX_QUEUE_SIZE = 20;
 let activeChecks = 0;
 const checkQueue = [];
 
+// Headless Chrome ko har check ke baad zinda rakhne ke bajaye, jab koi check na
+// ho (activeChecks==0 aur queue khali) to IDLE_MS baad band kar do — idle browser
+// ka RAM free ho jaata hai. getBrowser() lazy hai, agla check use dobara launch
+// kar leta hai, isliye behaviour same rehta hai, sirf idle RAM bachti hai.
+const BROWSER_IDLE_MS = 60000;
+let _idleTimer = null;
+
 function runNextInQueue() {
   if (activeChecks >= MAX_CONCURRENT_CHECKS || checkQueue.length === 0) return;
   const { resolve, fn } = checkQueue.shift();
   activeChecks++;
+  cancelBrowserIdle(); // check shuru ho raha hai — pending idle-close cancel karo
   fn().then(result => { resolve(result); }).catch(err => { resolve({ error: err }); }).finally(() => {
     activeChecks--;
     runNextInQueue();
+    // Sab checks khatam aur queue khali → idle-close schedule karo.
+    if (activeChecks === 0 && checkQueue.length === 0) scheduleBrowserIdle();
   });
 }
 
@@ -91,6 +101,26 @@ async function getBrowser() {
   });
   _browser.on('disconnected', () => { _browser = null; });
   return _browser;
+}
+
+// ── Idle browser cleanup ────────────────────────────────────────────────────
+// Koi check na chal raha ho to idle headless Chrome band karke RAM wapas do.
+function cancelBrowserIdle() {
+  if (_idleTimer) { clearTimeout(_idleTimer); _idleTimer = null; }
+}
+
+function scheduleBrowserIdle() {
+  cancelBrowserIdle();
+  _idleTimer = setTimeout(() => {
+    _idleTimer = null;
+    // Double-check: timer fire hone tak koi naya check aa gaya ho to band mat karo.
+    if (activeChecks === 0 && checkQueue.length === 0 && _browser) {
+      const b = _browser;
+      _browser = null;            // agla check getBrowser() se fresh launch karega
+      b.close().catch(() => {});  // idle Chrome band → RAM free
+    }
+  }, BROWSER_IDLE_MS);
+  if (_idleTimer.unref) _idleTimer.unref(); // idle timer process ko zinda na rakhe
 }
 
 // Puppeteer ka default UA mein "HeadlessChrome" hota hai — kaafi WAFs/CDNs
